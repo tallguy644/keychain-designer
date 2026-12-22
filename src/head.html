@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Keychain Designer</title>
+<meta name="claude:search" content="A browser tool for designing 3D-printable name keychains and key tags. Type one or more names, pick a font, shape, outline, key ring hole and colors, see the tag in 3D, and export a multi-color 3MF with each color assigned to a print head. Dark workshop-style layout with controls on the left and a 3D preview on the right.">
+<style>
+  :root{--bg:#15171a;--panel:#1e2125;--line:#2e3237;--text:#e8e6e3;--mute:#9aa0a6;--accent:#ff8a3d;}
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%;background:var(--bg);color:var(--text);font:14px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+  .app{display:grid;grid-template-columns:340px 1fr;height:100vh}
+  aside{background:var(--panel);border-right:1px solid var(--line);overflow-y:auto;padding:16px 16px 90px}
+  h1{font-size:17px;margin:0 0 2px;letter-spacing:.2px}
+  .sub{color:var(--mute);font-size:12px;margin-bottom:14px}
+  fieldset{border:0;border-top:1px solid var(--line);margin:0;padding:12px 0 8px}
+  legend{color:var(--accent);font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:1px;padding:0 0 6px}
+  label{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:6px 0;color:var(--mute)}
+  label>span:first-child{flex:0 0 auto}
+  input[type=range]{flex:1;accent-color:var(--accent);min-width:0}
+  output{width:52px;text-align:right;color:var(--text);font-variant-numeric:tabular-nums}
+  textarea,select{width:100%;background:#121417;color:var(--text);border:1px solid var(--line);border-radius:6px;padding:8px;font:inherit}
+  textarea{height:70px;resize:vertical}
+  select{width:auto;flex:1;padding:5px 6px}
+  .seg{display:flex;gap:4px;flex:1}
+  .seg button{flex:1;background:#121417;color:var(--mute);border:1px solid var(--line);border-radius:6px;padding:5px 0;font:inherit;font-size:12px;cursor:pointer}
+  .seg button.on{background:var(--accent);border-color:var(--accent);color:#1a1a1a;font-weight:600}
+  .color{display:grid;grid-template-columns:70px 38px 1fr;align-items:center;gap:8px;margin:6px 0;color:var(--mute)}
+  input[type=color]{width:38px;height:28px;border:1px solid var(--line);border-radius:6px;background:none;padding:0;cursor:pointer}
+  .swatches{display:flex;flex-wrap:wrap;gap:5px;margin:4px 0 2px}
+  .swatches i{width:20px;height:20px;border-radius:50%;border:1px solid #0006;cursor:pointer;display:block}
+  main{position:relative;min-height:0}
+  #view{width:100%;height:100%;display:block;touch-action:none}
+  .hud{position:absolute;left:14px;top:12px;font-size:13px;color:var(--mute);pointer-events:none}
+  .hud b{color:var(--text);font-weight:600}
+  .warn{color:#ffb454}
+  .bar{position:absolute;right:14px;bottom:14px;display:flex;gap:8px;align-items:center}
+  .btn{background:var(--accent);color:#1a1a1a;border:0;border-radius:8px;padding:11px 18px;font:600 14px system-ui,sans-serif;cursor:pointer}
+  .btn.ghost{background:#2a2e33;color:var(--text)}
+  .note{font-size:12px;color:var(--mute);margin-top:6px}
+  #status{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);color:var(--mute)}
+  @media (max-width:800px){
+    .app{grid-template-columns:1fr;grid-template-rows:46vh auto;height:auto}
+    main{grid-row:1;height:46vh;position:sticky;top:0;z-index:2;background:var(--bg)}
+    aside{grid-row:2;border-right:0;padding-bottom:30px}
+    .bar{bottom:10px;right:10px}
+  }
+</style>
+</head>
+<body>
+<div class="app">
+<aside>
+  <h1>Keychain Designer</h1>
+  <div class="sub">Name tags for multi-color printing. Exports 3MF with each color on its own head.</div>
+
+  <fieldset><legend>Start from</legend>
+    <div class="seg" id="presets"><button data-p="kesha">Kesha style</button><button data-p="plate">Plate tags</button></div>
+    <div class="note">Plate tags: like the 1SLW302 and 1SLWDZL tags. Gray base on head 1, neon green raised letters on head 2, no outline, wide spacing, all caps.</div>
+  </fieldset>
+
+  <fieldset><legend>Names</legend>
+    <textarea id="names" spellcheck="false">Tilley</textarea>
+    <div class="note">One name per line. Each line becomes its own tag on the plate.</div>
+  </fieldset>
+
+  <fieldset><legend>Lettering</legend>
+    <label><span>Font</span><select id="font"></select></label>
+    <label><span>Height</span><input type="range" id="textHeight" min="6" max="30" step="0.5"><output></output></label>
+    <label><span>All caps</span><div class="seg" data-key="caps"><button data-v="off">Off</button><button data-v="on">On</button></div></label>
+    <label><span>Spacing</span><input type="range" id="spacing" min="-0.05" max="0.2" step="0.005"><output></output></label>
+    <label><span>Style</span><div class="seg" data-key="letters"><button data-v="raised">Raised</button><button data-v="flush">Flush</button></div></label>
+    <label><span id="lhLabel">Raise</span><input type="range" id="letterH" min="0.4" max="2" step="0.1"><output></output></label>
+  </fieldset>
+
+  <fieldset><legend>Tag</legend>
+    <label><span>Shape</span><div class="seg" data-key="shape"><button data-v="hug">Hug letters</button><button data-v="rect">Tag</button></div></label>
+    <label><span>Border</span><input type="range" id="pad" min="1.5" max="8" step="0.25"><output></output></label>
+    <label id="cornerRow"><span>Corners</span><input type="range" id="corner" min="0.5" max="12" step="0.5"><output></output></label>
+    <label><span>Thickness</span><input type="range" id="baseT" min="1.6" max="6" step="0.2"><output></output></label>
+  </fieldset>
+
+  <fieldset><legend>Outline</legend>
+    <label><span>Style</span><div class="seg" data-key="outline"><button data-v="flush">Flush</button><button data-v="raised">Raised</button><button data-v="none">None</button></div></label>
+    <label><span>Width</span><input type="range" id="outlineW" min="0.6" max="3" step="0.1"><output></output></label>
+    <label id="inlayRow"><span>Depth</span><input type="range" id="inlay" min="0.4" max="1.6" step="0.1"><output></output></label>
+  </fieldset>
+
+  <fieldset><legend>Key ring hole</legend>
+    <label><span>Position</span><div class="seg" data-key="ring"><button data-v="left">Left</button><button data-v="right">Right</button><button data-v="top">Top</button><button data-v="none">None</button></div></label>
+    <label><span>Hole</span><input type="range" id="holeD" min="3" max="10" step="0.5"><output></output></label>
+    <label><span>Ring wall</span><input type="range" id="ringWall" min="1.5" max="5" step="0.25"><output></output></label>
+  </fieldset>
+
+  <fieldset><legend>Colors &amp; print heads</legend>
+    <div id="colors"></div>
+    <div class="note">Tap a swatch, then a color. The head number goes into the file, so Flash Studio assigns it for you.</div>
+  </fieldset>
+
+  <fieldset><legend>Plate</legend>
+    <label><span>Bed center X</span><input type="range" id="bedX" min="50" max="200" step="5"><output></output></label>
+    <label><span>Bed center Y</span><input type="range" id="bedY" min="50" max="200" step="5"><output></output></label>
+    <button class="btn ghost" id="reset" style="width:100%;margin-top:8px">Reset to defaults</button>
+  </fieldset>
+</aside>
+<main>
+  <canvas id="view"></canvas>
+  <div id="status">Loading font…</div>
+  <div class="hud"><div id="dims"></div><div id="warn" class="warn"></div></div>
+  <div class="bar"><button class="btn ghost" id="fit">Fit view</button><button class="btn" id="export">Export 3MF</button></div>
+</main>
+</div>
+<script src="lib/opentype.min.js"></script>
+<script src="lib/clipper.js"></script>
+<script src="lib/earcut.min.js"></script>
+<script src="lib/fflate.js"></script>
+<script>

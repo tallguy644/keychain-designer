@@ -1,0 +1,510 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Keychain Designer</title>
+<meta name="claude:search" content="A browser tool for designing 3D-printable name keychains and key tags. Type one or more names, pick a font, shape, outline, key ring hole and colors, see the tag in 3D, and export a multi-color 3MF with each color assigned to a print head. Dark workshop-style layout with controls on the left and a 3D preview on the right.">
+<style>
+  :root{--bg:#15171a;--panel:#1e2125;--line:#2e3237;--text:#e8e6e3;--mute:#9aa0a6;--accent:#ff8a3d;}
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%;background:var(--bg);color:var(--text);font:14px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+  .app{display:grid;grid-template-columns:340px 1fr;height:100vh}
+  aside{background:var(--panel);border-right:1px solid var(--line);overflow-y:auto;padding:16px 16px 90px}
+  h1{font-size:17px;margin:0 0 2px;letter-spacing:.2px}
+  .sub{color:var(--mute);font-size:12px;margin-bottom:14px}
+  fieldset{border:0;border-top:1px solid var(--line);margin:0;padding:12px 0 8px}
+  legend{color:var(--accent);font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:1px;padding:0 0 6px}
+  label{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:6px 0;color:var(--mute)}
+  label>span:first-child{flex:0 0 auto}
+  input[type=range]{flex:1;accent-color:var(--accent);min-width:0}
+  output{width:52px;text-align:right;color:var(--text);font-variant-numeric:tabular-nums}
+  textarea,select{width:100%;background:#121417;color:var(--text);border:1px solid var(--line);border-radius:6px;padding:8px;font:inherit}
+  textarea{height:70px;resize:vertical}
+  select{width:auto;flex:1;padding:5px 6px}
+  .seg{display:flex;gap:4px;flex:1}
+  .seg button{flex:1;background:#121417;color:var(--mute);border:1px solid var(--line);border-radius:6px;padding:5px 0;font:inherit;font-size:12px;cursor:pointer}
+  .seg button.on{background:var(--accent);border-color:var(--accent);color:#1a1a1a;font-weight:600}
+  .color{display:grid;grid-template-columns:70px 38px 1fr;align-items:center;gap:8px;margin:6px 0;color:var(--mute)}
+  input[type=color]{width:38px;height:28px;border:1px solid var(--line);border-radius:6px;background:none;padding:0;cursor:pointer}
+  .swatches{display:flex;flex-wrap:wrap;gap:5px;margin:4px 0 2px}
+  .swatches i{width:20px;height:20px;border-radius:50%;border:1px solid #0006;cursor:pointer;display:block}
+  main{position:relative;min-height:0}
+  #view{width:100%;height:100%;display:block;touch-action:none}
+  .hud{position:absolute;left:14px;top:12px;font-size:13px;color:var(--mute);pointer-events:none}
+  .hud b{color:var(--text);font-weight:600}
+  .warn{color:#ffb454}
+  .bar{position:absolute;right:14px;bottom:14px;display:flex;gap:8px;align-items:center}
+  .btn{background:var(--accent);color:#1a1a1a;border:0;border-radius:8px;padding:11px 18px;font:600 14px system-ui,sans-serif;cursor:pointer}
+  .btn.ghost{background:#2a2e33;color:var(--text)}
+  .note{font-size:12px;color:var(--mute);margin-top:6px}
+  #status{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);color:var(--mute)}
+  @media (max-width:800px){
+    .app{grid-template-columns:1fr;grid-template-rows:46vh auto;height:auto}
+    main{grid-row:1;height:46vh;position:sticky;top:0;z-index:2;background:var(--bg)}
+    aside{grid-row:2;border-right:0;padding-bottom:30px}
+    .bar{bottom:10px;right:10px}
+  }
+</style>
+</head>
+<body>
+<div class="app">
+<aside>
+  <h1>Keychain Designer</h1>
+  <div class="sub">Name tags for multi-color printing. Exports 3MF with each color on its own head.</div>
+
+  <fieldset><legend>Start from</legend>
+    <div class="seg" id="presets"><button data-p="kesha">Kesha style</button><button data-p="plate">Plate tags</button></div>
+    <div class="note">Plate tags: like the 1SLW302 and 1SLWDZL tags. Gray base on head 1, neon green raised letters on head 2, no outline, wide spacing, all caps.</div>
+  </fieldset>
+
+  <fieldset><legend>Names</legend>
+    <textarea id="names" spellcheck="false">Tilley</textarea>
+    <div class="note">One name per line. Each line becomes its own tag on the plate.</div>
+  </fieldset>
+
+  <fieldset><legend>Lettering</legend>
+    <label><span>Font</span><select id="font"></select></label>
+    <label><span>Height</span><input type="range" id="textHeight" min="6" max="30" step="0.5"><output></output></label>
+    <label><span>All caps</span><div class="seg" data-key="caps"><button data-v="off">Off</button><button data-v="on">On</button></div></label>
+    <label><span>Spacing</span><input type="range" id="spacing" min="-0.05" max="0.2" step="0.005"><output></output></label>
+    <label><span>Style</span><div class="seg" data-key="letters"><button data-v="raised">Raised</button><button data-v="flush">Flush</button></div></label>
+    <label><span id="lhLabel">Raise</span><input type="range" id="letterH" min="0.4" max="2" step="0.1"><output></output></label>
+  </fieldset>
+
+  <fieldset><legend>Tag</legend>
+    <label><span>Shape</span><div class="seg" data-key="shape"><button data-v="hug">Hug letters</button><button data-v="rect">Tag</button></div></label>
+    <label><span>Border</span><input type="range" id="pad" min="1.5" max="8" step="0.25"><output></output></label>
+    <label id="cornerRow"><span>Corners</span><input type="range" id="corner" min="0.5" max="12" step="0.5"><output></output></label>
+    <label><span>Thickness</span><input type="range" id="baseT" min="1.6" max="6" step="0.2"><output></output></label>
+  </fieldset>
+
+  <fieldset><legend>Outline</legend>
+    <label><span>Style</span><div class="seg" data-key="outline"><button data-v="flush">Flush</button><button data-v="raised">Raised</button><button data-v="none">None</button></div></label>
+    <label><span>Width</span><input type="range" id="outlineW" min="0.6" max="3" step="0.1"><output></output></label>
+    <label id="inlayRow"><span>Depth</span><input type="range" id="inlay" min="0.4" max="1.6" step="0.1"><output></output></label>
+  </fieldset>
+
+  <fieldset><legend>Key ring hole</legend>
+    <label><span>Position</span><div class="seg" data-key="ring"><button data-v="left">Left</button><button data-v="right">Right</button><button data-v="top">Top</button><button data-v="none">None</button></div></label>
+    <label><span>Hole</span><input type="range" id="holeD" min="3" max="10" step="0.5"><output></output></label>
+    <label><span>Ring wall</span><input type="range" id="ringWall" min="1.5" max="5" step="0.25"><output></output></label>
+  </fieldset>
+
+  <fieldset><legend>Colors &amp; print heads</legend>
+    <div id="colors"></div>
+    <div class="note">Tap a swatch, then a color. The head number goes into the file, so Flash Studio assigns it for you.</div>
+  </fieldset>
+
+  <fieldset><legend>Plate</legend>
+    <label><span>Bed center X</span><input type="range" id="bedX" min="50" max="200" step="5"><output></output></label>
+    <label><span>Bed center Y</span><input type="range" id="bedY" min="50" max="200" step="5"><output></output></label>
+    <button class="btn ghost" id="reset" style="width:100%;margin-top:8px">Reset to defaults</button>
+  </fieldset>
+</aside>
+<main>
+  <canvas id="view"></canvas>
+  <div id="status">Loading font…</div>
+  <div class="hud"><div id="dims"></div><div id="warn" class="warn"></div></div>
+  <div class="bar"><button class="btn ghost" id="fit">Fit view</button><button class="btn" id="export">Export 3MF</button></div>
+</main>
+</div>
+<script src="lib/opentype.min.js"></script>
+<script src="lib/clipper.js"></script>
+<script src="lib/earcut.min.js"></script>
+<script src="lib/fflate.js"></script>
+<script>
+/* Keychain Designer core: font -> polygons -> watertight prisms -> multi-color 3MF.
+   Works in the browser (globals) and in Node (require) so the same code is tested. */
+(function (root) {
+  const NODE = typeof module !== 'undefined' && module.exports;
+  const ClipperLib = NODE ? require('clipper-lib') : root.ClipperLib;
+  const earcut = NODE ? require('earcut') : root.earcut;
+  const fflate = NODE ? require('fflate') : root.fflate;
+  const SC = 1000; // clipper integer scale (1 unit = 1 micron)
+
+  // ---------- font outlines ----------
+  function glyphContours(font, text, sizeMm, spacingEm) {
+    const path = font.getPath(text, 0, 0, sizeMm, { kerning: true, letterSpacing: spacingEm || 0 });
+    const contours = []; let cur = null, px = 0, py = 0;
+    const seg = (len) => Math.max(3, Math.min(24, Math.ceil(len / 0.25)));
+    for (const c of path.commands) {
+      if (c.type === 'M') { if (cur && cur.length > 2) contours.push(cur); cur = [[c.x, -c.y]]; px = c.x; py = c.y; }
+      else if (c.type === 'L') { cur.push([c.x, -c.y]); px = c.x; py = c.y; }
+      else if (c.type === 'Q') {
+        const n = seg(Math.hypot(c.x - px, c.y - py) + Math.hypot(c.x1 - px, c.y1 - py));
+        for (let i = 1; i <= n; i++) { const t = i / n, u = 1 - t;
+          cur.push([u * u * px + 2 * u * t * c.x1 + t * t * c.x, -(u * u * py + 2 * u * t * c.y1 + t * t * c.y)]); }
+        px = c.x; py = c.y;
+      } else if (c.type === 'C') {
+        const n = seg(Math.hypot(c.x1 - px, c.y1 - py) + Math.hypot(c.x2 - c.x1, c.y2 - c.y1) + Math.hypot(c.x - c.x2, c.y - c.y2));
+        for (let i = 1; i <= n; i++) { const t = i / n, u = 1 - t;
+          cur.push([u*u*u*px + 3*u*u*t*c.x1 + 3*u*t*t*c.x2 + t*t*t*c.x, -(u*u*u*py + 3*u*u*t*c.y1 + 3*u*t*t*c.y2 + t*t*t*c.y)]); }
+        px = c.x; py = c.y;
+      } else if (c.type === 'Z') { if (cur && cur.length > 2) contours.push(cur); cur = null; }
+    }
+    if (cur && cur.length > 2) contours.push(cur);
+    return contours;
+  }
+
+  // ---------- clipper helpers ----------
+  const toC = (cs) => cs.map(c => c.map(([x, y]) => ({ X: Math.round(x * SC), Y: Math.round(y * SC) })));
+  function bool(type, a, b, fill) {
+    const c = new ClipperLib.Clipper(); const out = new ClipperLib.Paths();
+    const ft = fill === 'nz' ? ClipperLib.PolyFillType.pftNonZero : ClipperLib.PolyFillType.pftNonZero;
+    c.AddPaths(a, ClipperLib.PolyType.ptSubject, true);
+    if (b && b.length) c.AddPaths(b, ClipperLib.PolyType.ptClip, true);
+    c.Execute(type, out, ft, ft); return out;
+  }
+  const union = (a, b) => bool(ClipperLib.ClipType.ctUnion, a, b || [], 'nz');
+  const diff = (a, b) => bool(ClipperLib.ClipType.ctDifference, a, b, 'nz');
+  function offset(paths, mm) {
+    const co = new ClipperLib.ClipperOffset(2, 0.02 * SC); const out = new ClipperLib.Paths();
+    co.AddPaths(paths, ClipperLib.JoinType.jtRound, ClipperLib.EndType.etClosedPolygon);
+    co.Execute(out, mm * SC); return out;
+  }
+  function circle(cx, cy, r, n) { n = n || 64; const p = [];
+    for (let i = 0; i < n; i++) { const a = 2 * Math.PI * i / n; p.push([cx + r * Math.cos(a), cy + r * Math.sin(a)]); } return p; }
+  function hull(pts) {
+    pts = pts.slice().sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+    const cr = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
+    const lo = [], up = [];
+    for (const p of pts) { while (lo.length >= 2 && cr(lo[lo.length - 2], lo[lo.length - 1], p) <= 0) lo.pop(); lo.push(p); }
+    for (let i = pts.length - 1; i >= 0; i--) { const p = pts[i]; while (up.length >= 2 && cr(up[up.length - 2], up[up.length - 1], p) <= 0) up.pop(); up.push(p); }
+    return lo.slice(0, -1).concat(up.slice(0, -1));
+  }
+  function bounds(paths) { let a = Infinity, b = Infinity, c = -Infinity, d = -Infinity;
+    for (const p of paths) for (const q of p) { a = Math.min(a, q.X); b = Math.min(b, q.Y); c = Math.max(c, q.X); d = Math.max(d, q.Y); }
+    return { minX: a / SC, minY: b / SC, maxX: c / SC, maxY: d / SC }; }
+  const area = (paths) => paths.reduce((s, p) => s + ClipperLib.Clipper.Area(p), 0) / SC / SC;
+
+  // polygons with holes from clipper paths (via PolyTree)
+  function polys(paths) {
+    const c = new ClipperLib.Clipper(); const tree = new ClipperLib.PolyTree(); c.StrictlySimple = true;
+    // shrink 5 microns so pinch points that merely touch come apart (keeps every solid manifold)
+    paths = offset(paths, -0.005);
+    c.AddPaths(ClipperLib.Clipper.CleanPolygons(paths, 2), ClipperLib.PolyType.ptSubject, true);
+    c.Execute(ClipperLib.ClipType.ctUnion, tree, ClipperLib.PolyFillType.pftNonZero, ClipperLib.PolyFillType.pftNonZero);
+    const res = [];
+    const fix = (p, wantPos) => { const q = p.map(v => [v.X / SC, v.Y / SC]); return (ClipperLib.Clipper.Area(p) > 0) === wantPos ? q : q.reverse(); };
+    const walk = (node) => {
+      for (const o of node.Childs()) {
+        const op = o.Contour(); if (op.length < 3 || Math.abs(ClipperLib.Clipper.Area(op)) < 0.01 * SC * SC) continue;
+        const holes = o.Childs().map(h => h.Contour()).filter(h => h.length >= 3 && Math.abs(ClipperLib.Clipper.Area(h)) > 0.0005 * SC * SC);
+        res.push({ outer: fix(op, true), holes: holes.map(h => fix(h, false)) });
+        for (const h of o.Childs()) walk(h);
+      }
+    };
+    walk(tree); return res;
+  }
+
+  // ---------- extrusion: closed, consistently wound prisms ----------
+  function extrude(paths, z0, z1, mesh) {
+    mesh = mesh || { v: [], t: [] };
+    for (const pg of polys(paths)) {
+      const rings = [pg.outer].concat(pg.holes); const flat = [], holeIdx = []; const vb = [], vt = [];
+      for (const r of rings) {
+        if (r !== pg.outer) holeIdx.push(flat.length / 2);
+        const s = vb.length;
+        for (const [x, y] of r) { flat.push(x, y); vb.push(mesh.v.length); mesh.v.push([x, y, z0]); vt.push(mesh.v.length); mesh.v.push([x, y, z1]); }
+        const n = r.length;
+        for (let i = 0; i < n; i++) { const a = s + i, b = s + (i + 1) % n;
+          mesh.t.push([vb[a], vb[b], vt[b]], [vb[a], vt[b], vt[a]]); }
+      }
+      const tri = earcut(flat, holeIdx.length ? holeIdx : null, 2);
+      for (let i = 0; i < tri.length; i += 3) {
+        let [a, b, c] = [tri[i], tri[i + 1], tri[i + 2]];
+        const sa = (flat[2*b] - flat[2*a]) * (flat[2*c+1] - flat[2*a+1]) - (flat[2*b+1] - flat[2*a+1]) * (flat[2*c] - flat[2*a]);
+        if (sa < 0) [b, c] = [c, b];
+        mesh.t.push([vt[a], vt[b], vt[c]], [vb[a], vb[c], vb[b]]);
+      }
+    }
+    return mesh;
+  }
+
+  // ---------- one key tag ----------
+  const DEFAULTS = {
+    text: 'Tilley', textHeight: 12, spacing: 0.02,
+    shape: 'hug',          // hug | rect
+    pad: 2.5, corner: 4,
+    baseT: 3.0,
+    letters: 'raised',     // raised | flush
+    letterH: 0.6,
+    outline: 'flush',      // flush | raised | none
+    outlineW: 1.0, inlay: 0.6,
+    ring: 'left',          // left | right | top | none
+    holeD: 5, ringWall: 2.5,
+  };
+
+  function buildTag(font, o) {
+    o = Object.assign({}, DEFAULTS, o);
+    const L0 = union(toC(glyphContours(font, o.text || ' ', 100, o.spacing)));
+    if (!L0.length) throw new Error('No letters to build');
+    // scale so total letter height = textHeight
+    const b0 = bounds(L0); const k = o.textHeight / (b0.maxY - b0.minY);
+    let L = union(L0.map(p => p.map(q => ({ X: Math.round(q.X * k), Y: Math.round(q.Y * k) }))));
+    const lb = bounds(L);
+    const w = o.outline === 'none' ? 0 : o.outlineW;
+    const pad = Math.max(o.pad, w + 0.8);
+    let S;
+    if (o.shape === 'rect') {
+      const r = Math.min(o.corner, (lb.maxY - lb.minY) / 2 + pad - 0.1);
+      const x0 = lb.minX - pad + r, x1 = lb.maxX + pad - r, y0 = lb.minY - pad + r, y1 = lb.maxY + pad - r;
+      S = offset(toC([[[x0, y0], [x1, y0], [x1, y1], [x0, y1]]]), Math.max(r, 0.01));
+    } else S = offset(L, pad);
+    let hole = null; const rh = o.holeD / 2, R = rh + o.ringWall;
+    if (o.ring !== 'none') {
+      const clr = Math.max(o.ringWall, w + 0.8);
+      const sb = bounds(S); let cx, cy, keep;
+      const midY = (lb.minY + lb.maxY) / 2;
+      if (o.ring === 'left') { cx = lb.minX - clr - rh; cy = midY; keep = q => q[0] < lb.minX + 2.2 * R; }
+      else if (o.ring === 'right') { cx = lb.maxX + clr + rh; cy = midY; keep = q => q[0] > lb.maxX - 2.2 * R; }
+      else { cx = (lb.minX + lb.maxX) / 2; cy = lb.maxY + clr + rh; keep = q => q[1] > lb.maxY - 2.2 * R && Math.abs(q[0] - cx) < 3 * R; }
+      if (o.shape === 'rect') { // tab sits just outside the rectangle edge
+        if (o.ring === 'left') cx = Math.min(cx, sb.minX + rh * 0.2); else if (o.ring === 'right') cx = Math.max(cx, sb.maxX - rh * 0.2); else cy = Math.max(cy, sb.maxY - rh * 0.2);
+      }
+      const pts = S.flatMap(p => p.map(q => [q.X / SC, q.Y / SC])).filter(keep).concat(circle(cx, cy, R, 72));
+      S = union(S, offset(toC([hull(pts)]), 0.0));
+      hole = toC([circle(cx, cy, rh, 64)]);
+      S = diff(S, hole);
+    }
+    const T = o.baseT, d = Math.min(o.inlay, T - 0.4), h = o.letterH;
+    // each piece is its own closed solid; pieces of one color share an extruder
+    const pieces = []; const add = (color, name, paths, z0, z1) => { const m = extrude(paths, z0, z1); if (m.t.length) pieces.push({ color, name, mesh: m }); };
+    let inner = S, band = [];
+    if (w > 0) { inner = offset(S, -w); band = diff(S, inner); }
+    const flushL = o.letters === 'flush';
+    const fo = o.outline === 'flush' && w > 0;
+    const top = fo ? T - d : (flushL ? T - Math.min(o.letterH, T - 0.4) : T); // z where the top layer starts
+    add('base', 'base', S, 0, top);
+    if (top < T) {
+      let topRegion = fo ? inner : S;
+      if (flushL) topRegion = diff(topRegion, L);
+      add('base', 'base_top', topRegion, top, T);
+      if (fo) add('outline', 'outline', band, top, T);
+    }
+    if (o.outline === 'raised' && w > 0) add('outline', 'outline', band, T, T + h);
+    if (flushL) add('letters', 'letters', L, top, T); else add('letters', 'letters', L, T, T + h);
+    const sb = bounds(S);
+    const warnings = [];
+    if (o.ring !== 'none' && o.ringWall < 2) warnings.push('Ring wall under 2 mm may snap.');
+    if (T < 2) warnings.push('Base under 2 mm is flimsy.');
+    if (o.textHeight < 6) warnings.push('Letters under 6 mm lose detail.');
+    return { pieces, size: [sb.maxX - sb.minX, sb.maxY - sb.minY, (o.letters === 'raised' || o.outline === 'raised') ? T + h : T], bounds: sb, warnings };
+  }
+
+  // ---------- 3MF (Orca / Flash Studio style with per-part extruders) ----------
+  const esc = s => String(s).replace(/[<>&"]/g, c => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;' }[c]));
+  function meshXml(m, dx, dy) {
+    const f = n => (Math.round(n * 1e4) / 1e4).toString();
+    let s = '<mesh><vertices>';
+    for (const [x, y, z] of m.v) s += `<vertex x="${f(x + dx)}" y="${f(y + dy)}" z="${f(z)}"/>`;
+    s += '</vertices><triangles>';
+    for (const [a, b, c] of m.t) s += `<triangle v1="${a}" v2="${b}" v3="${c}"/>`;
+    return s + '</triangles></mesh>';
+  }
+  // tags: [{name, result}], colors: {base:{hex,slot},letters:{..},outline:{..}}
+  function make3MF(tags, colors, bed) {
+    bed = bed || { x: 110, y: 110 };
+    const order = ['base', 'letters', 'outline'];
+    const mats = order.map(k => `<base name="${k}" displaycolor="${colors[k].hex.toUpperCase()}FF"/>`).join('');
+    let objs = '', items = '', cfg = '', id = 1;
+    const gap = 4; const totalH = tags.reduce((s, t) => s + t.result.size[1], 0) + gap * (tags.length - 1);
+    let y = bed.y + totalH / 2;
+    tags.forEach((tg, ti) => {
+      const r = tg.result, b = r.bounds; const cx = (b.minX + b.maxX) / 2, cy = (b.minY + b.maxY) / 2;
+      const ty = y - r.size[1] / 2; y -= r.size[1] + gap;
+      const used = r.pieces;
+      const ids = [];
+      used.forEach(p => { objs += `<object id="${id}" type="model" name="${esc(p.name)}" pid="1" pindex="${order.indexOf(p.color)}">${meshXml(p.mesh, -cx, -cy)}</object>`; ids.push(id++); });
+      const pidd = id++;
+      const nm = esc(tg.name.replace(/[^A-Za-z0-9_-]+/g, '_') + '_keytag');
+      objs += `<object id="${pidd}" type="model" name="${nm}"><components>${ids.map(i => `<component objectid="${i}"/>`).join('')}</components></object>`;
+      items += `<item objectid="${pidd}" transform="1 0 0 0 1 0 0 0 1 ${bed.x} ${ty.toFixed(3)} 0"/>`;
+      cfg += `  <object id="${pidd}">\n    <metadata key="name" value="${nm}"/>\n    <metadata key="extruder" value="${colors.base.slot}"/>\n`;
+      used.forEach((p, i) => { cfg += `    <part id="${ids[i]}" subtype="normal_part">\n      <metadata key="name" value="${p.name}"/>\n      <metadata key="extruder" value="${colors[p.color].slot}"/>\n    </part>\n`; });
+      cfg += '  </object>\n';
+    });
+    const model = '<?xml version="1.0" encoding="UTF-8"?><model unit="millimeter" xml:lang="en-US" xmlns="http://schemas.microsoft.com/3dmanufacturing/core/2015/02">' +
+      `<metadata name="Title">Key tags</metadata><metadata name="Application">Keychain Designer</metadata><resources><basematerials id="1">${mats}</basematerials>${objs}</resources><build>${items}</build></model>`;
+    const files = {
+      '[Content_Types].xml': '<?xml version="1.0" encoding="UTF-8"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="model" ContentType="application/vnd.ms-package.3dmanufacturing-3dmodel+xml"/><Default Extension="config" ContentType="text/xml"/></Types>',
+      '_rels/.rels': '<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Target="/3D/3dmodel.model" Id="rel0" Type="http://schemas.microsoft.com/3dmanufacturing/2013/01/3dmodel"/></Relationships>',
+      '3D/3dmodel.model': model,
+      'Metadata/model_settings.config': '<?xml version="1.0" encoding="UTF-8"?>\n<config>\n' + cfg + '</config>\n',
+    };
+    const z = {}; for (const k in files) z[k] = fflate.strToU8(files[k]);
+    return fflate.zipSync(z, { level: 6 });
+  }
+
+  const api = { buildTag, make3MF, DEFAULTS, glyphContours };
+  if (NODE) module.exports = api; else root.KeyCore = api;
+})(typeof window !== 'undefined' ? window : globalThis);
+</script>
+<script src="lib/three.min.js"></script>
+<script src="lib/OrbitControls.js"></script>
+<script>
+{
+const OrbitControls = THREE.OrbitControls;
+const K = window.KeyCore;
+const FS = 'fonts/';
+const FONT_GROUPS = [["Bold & rounded", [["Poppins Bold", "poppins-latin-700-normal.woff"], ["Fredoka Bold", "fredoka-latin-700-normal.woff"], ["Montserrat Extra Bold", "montserrat-latin-800-normal.woff"], ["Rubik Extra Bold", "rubik-latin-800-normal.woff"], ["Baloo Extra Bold", "baloo-2-latin-800-normal.woff"], ["Titan One", "titan-one-latin-400-normal.woff"], ["Lilita One", "lilita-one-latin-400-normal.woff"], ["Luckiest Guy", "luckiest-guy-latin-400-normal.woff"], ["Chewy", "chewy-latin-400-normal.woff"], ["Archivo Black", "archivo-black-latin-400-normal.woff"]]], ["Tall & condensed", [["Bebas Neue", "bebas-neue-latin-400-normal.woff"], ["Anton", "anton-latin-400-normal.woff"], ["Oswald Bold", "oswald-latin-700-normal.woff"], ["Bangers (comic)", "bangers-latin-400-normal.woff"]]], ["Script & handwritten", [["Pacifico", "pacifico-latin-400-normal.woff"], ["Lobster", "lobster-latin-400-normal.woff"], ["Dancing Script", "dancing-script-latin-700-normal.woff"], ["Kaushan Script", "kaushan-script-latin-400-normal.woff"], ["Satisfy", "satisfy-latin-400-normal.woff"], ["Caveat", "caveat-latin-700-normal.woff"], ["Permanent Marker", "permanent-marker-latin-400-normal.woff"]]], ["Sporty & techy", [["Graduate (varsity)", "graduate-latin-400-normal.woff"], ["Alfa Slab One", "alfa-slab-one-latin-400-normal.woff"], ["Racing Sans One", "racing-sans-one-latin-400-normal.woff"], ["Russo One", "russo-one-latin-400-normal.woff"], ["Audiowide", "audiowide-latin-400-normal.woff"], ["Orbitron Black", "orbitron-latin-900-normal.woff"], ["Righteous", "righteous-latin-400-normal.woff"], ["Bungee", "bungee-latin-400-normal.woff"]]], ["Fun & special", [["Black Ops One (stencil)", "black-ops-one-latin-400-normal.woff"], ["Stardos Stencil", "stardos-stencil-latin-700-normal.woff"], ["Press Start 2P (pixel)", "press-start-2p-latin-400-normal.woff"], ["Creepster (spooky)", "creepster-latin-400-normal.woff"]]]];
+const FONTS = {}; FONT_GROUPS.forEach(([g, l]) => l.forEach(([n, f]) => FONTS[n] = f));
+const OLD_FONT = { 'Pacifico (script)': 'Pacifico', 'Lobster (script)': 'Lobster', 'Bebas Neue (tall)': 'Bebas Neue', 'Anton (tall)': 'Anton' };
+const SWATCH = ['#7B2FBE','#FF69B4','#FFFFFF','#1A1A1A','#8A8F96','#2E6BFF','#39FF14','#FF3B30','#FFD60A','#FF8A00','#00C2D1','#B5651D'];
+const DEF = Object.assign({}, K.DEFAULTS, {
+  names: 'Tilley', font: 'Poppins Bold', bedX: 110, bedY: 110, caps: 'off',
+  colors: { base: { hex: '#7B2FBE', slot: 3 }, letters: { hex: '#FF69B4', slot: 1 }, outline: { hex: '#FFFFFF', slot: 4 } },
+});
+const store = { get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; } },
+                set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} } };
+let S = Object.assign(JSON.parse(JSON.stringify(DEF)), store.get('kd_state') || {});
+const $ = id => document.getElementById(id);
+const fontCache = {};
+
+// ---------- controls ----------
+const fontSel = $('font');
+FONT_GROUPS.forEach(([g, l]) => { const og = document.createElement('optgroup'); og.label = g; l.forEach(([n]) => og.appendChild(new Option(n, n))); fontSel.appendChild(og); });
+if (OLD_FONT[S.font]) S.font = OLD_FONT[S.font];
+if (!FONTS[S.font]) S.font = 'Poppins Bold';
+const fmt = { textHeight: v => v + ' mm', spacing: v => (+v).toFixed(3), letterH: v => (+v).toFixed(1) + ' mm', pad: v => v + ' mm', corner: v => v + ' mm', baseT: v => (+v).toFixed(1) + ' mm',
+  outlineW: v => (+v).toFixed(1) + ' mm', inlay: v => (+v).toFixed(1) + ' mm', holeD: v => v + ' mm', ringWall: v => v + ' mm', bedX: v => v, bedY: v => v };
+function syncUI() {
+  $('names').value = S.names; fontSel.value = S.font;
+  for (const k in fmt) { const el = $(k); el.value = S[k]; el.nextElementSibling.textContent = fmt[k](S[k]); }
+  document.querySelectorAll('.seg').forEach(sg => sg.querySelectorAll('button').forEach(b => b.classList.toggle('on', S[sg.dataset.key] === b.dataset.v)));
+  $('cornerRow').style.display = S.shape === 'rect' ? '' : 'none';
+  $('inlayRow').style.display = S.outline === 'flush' ? '' : 'none';
+  $('lhLabel').textContent = S.letters === 'flush' ? 'Depth' : 'Raise';
+  drawColors();
+}
+for (const k in fmt) $(k).addEventListener('input', e => { S[k] = +e.target.value; e.target.nextElementSibling.textContent = fmt[k](S[k]); changed(); });
+$('names').addEventListener('input', e => { S.names = e.target.value; changed(); });
+fontSel.addEventListener('change', e => { S.font = e.target.value; changed(true); });
+document.querySelectorAll('.seg').forEach(sg => sg.addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; S[sg.dataset.key] = b.dataset.v; syncUI(); changed(); }));
+const PRESETS = {
+  kesha: { names: 'Kesha', font: 'Poppins Bold', caps: 'off', textHeight: 12, spacing: 0.02, shape: 'hug', pad: 2.5, baseT: 3, letters: 'raised', letterH: 0.6,
+    outline: 'flush', outlineW: 1, inlay: 0.6, ring: 'left', holeD: 5, ringWall: 2.5,
+    colors: { base: { hex: '#7B2FBE', slot: 3 }, letters: { hex: '#FF69B4', slot: 1 }, outline: { hex: '#FFFFFF', slot: 4 } } },
+  plate: { names: '1SLW302\n1SLWDZL', font: 'Poppins Bold', caps: 'on', textHeight: 12, spacing: 0.08, shape: 'hug', pad: 2.5, baseT: 3, letters: 'raised', letterH: 0.6,
+    outline: 'none', ring: 'left', holeD: 5, ringWall: 2.5,
+    colors: { base: { hex: '#8A8F96', slot: 1 }, letters: { hex: '#39FF14', slot: 2 }, outline: { hex: '#FFFFFF', slot: 4 } } },
+};
+$('presets').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return;
+  Object.assign(S, JSON.parse(JSON.stringify(PRESETS[b.dataset.p]))); syncUI(); recolor(); changed(true); });
+$("reset").onclick = () => { S = JSON.parse(JSON.stringify(DEF)); syncUI(); recolor(); changed(true); };
+let openColor = null;
+function drawColors() {
+  const box = $('colors'); box.innerHTML = '';
+  for (const [k, label] of [['base', 'Base'], ['letters', 'Letters'], ['outline', 'Outline']]) {
+    if (k === 'outline' && S.outline === 'none') continue;
+    const row = document.createElement('div'); row.className = 'color';
+    row.innerHTML = `<span>${label}</span><input type="color" value="${S.colors[k].hex}"><select>${[1,2,3,4].map(n => `<option value="${n}" ${S.colors[k].slot == n ? 'selected' : ''}>Head ${n}</option>`).join('')}</select>`;
+    const [ , pick, sel] = row.children;
+    pick.addEventListener('input', e => { S.colors[k].hex = e.target.value; recolor(); save(); });
+    pick.addEventListener('click', e => { if (window.matchMedia('(pointer:coarse)').matches) { e.preventDefault(); openColor = openColor === k ? null : k; drawColors(); } });
+    sel.addEventListener('change', e => { S.colors[k].slot = +e.target.value; save(); });
+    box.appendChild(row);
+    if (openColor === k || !window.matchMedia('(pointer:coarse)').matches) {
+      const sw = document.createElement('div'); sw.className = 'swatches';
+      SWATCH.forEach(c => { const i = document.createElement('i'); i.style.background = c; i.onclick = () => { S.colors[k].hex = c; drawColors(); recolor(); save(); }; sw.appendChild(i); });
+      box.appendChild(sw);
+    }
+  }
+}
+
+// ---------- 3D view ----------
+const canvas = $('view');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+const scene = new THREE.Scene(); scene.background = new THREE.Color('#15171a');
+const cam = new THREE.PerspectiveCamera(35, 1, 0.5, 2000);
+const ctl = new OrbitControls(cam, canvas); ctl.enableDamping = true;
+scene.add(new THREE.HemisphereLight(0xffffff, 0x303040, 0.75));
+const sun = new THREE.DirectionalLight(0xffffff, 0.55); sun.position.set(-40, -60, 120); scene.add(sun);
+const grid = new THREE.GridHelper(400, 40, 0x3a3f45, 0x24282c); grid.rotation.x = Math.PI / 2; grid.position.z = -0.01; scene.add(grid);
+const group = new THREE.Group(); scene.add(group);
+const mats = {};
+function mat(k) { return mats[k] || (mats[k] = new THREE.MeshStandardMaterial({ color: S.colors[k].hex, roughness: 0.55, metalness: 0.05 })); }
+function recolor() { for (const k in mats) mats[k].color.set(S.colors[k].hex); }
+function resize() { const r = canvas.parentElement.getBoundingClientRect(); renderer.setSize(r.width, r.height, false); cam.aspect = r.width / r.height; cam.updateProjectionMatrix(); }
+new ResizeObserver(resize).observe(canvas.parentElement);
+(function loop() { requestAnimationFrame(loop); ctl.update(); renderer.render(scene, cam); })();
+let lastSpan = 0;
+function fit(force) {
+  const box = new THREE.Box3().setFromObject(group); if (box.isEmpty()) return;
+  const c = box.getCenter(new THREE.Vector3()), s = box.getSize(new THREE.Vector3());
+  const span = Math.max(s.x / cam.aspect, s.y) ;
+  if (!force && Math.abs(span - lastSpan) < lastSpan * 0.25) return; lastSpan = span;
+  const dist = span / (2 * Math.tan(THREE.MathUtils.degToRad(cam.fov / 2))) * 1.35;
+  ctl.target.copy(c); cam.position.set(c.x, c.y - dist * 0.55, c.z + dist * 0.85); cam.up.set(0, 0, 1); ctl.update();
+}
+$('fit').onclick = () => fit(true);
+
+// ---------- build ----------
+let built = [];
+async function getFont(name) {
+  if (fontCache[name]) return fontCache[name];
+  $('status').textContent = 'Loading font…'; $('status').style.display = '';
+  const res = await fetch(FS + FONTS[name]); if (!res.ok) throw new Error('font file missing (' + res.status + ')'); const buf = await res.arrayBuffer();
+  return (fontCache[name] = opentype.parse(buf));
+}
+function names() { return S.names.split('\n').map(s => S.caps === 'on' ? s.trim().toUpperCase() : s.trim()).filter(Boolean).slice(0, 12); }
+let timer = null, busy = false, again = false;
+function save() { store.set('kd_state', S); }
+function changed(now) { save(); clearTimeout(timer); timer = setTimeout(rebuild, now ? 0 : 140); }
+async function rebuild() {
+  if (busy) { again = true; return; } busy = true;
+  try {
+    const font = await getFont(S.font);
+    const list = names(); const out = []; const warns = new Set();
+    for (const n of list) { const r = K.buildTag(font, Object.assign({}, S, { text: n })); out.push({ name: n, result: r }); r.warnings.forEach(w => warns.add(w)); }
+    built = out;
+    group.children.slice().forEach(m => { m.geometry.dispose(); group.remove(m); });
+    let y = 0; const gap = 4;
+    out.forEach(t => {
+      const b = t.result.bounds, cx = (b.minX + b.maxX) / 2, cy = (b.minY + b.maxY) / 2;
+      const ty = y - t.result.size[1] / 2; y -= t.result.size[1] + gap;
+      for (const p of t.result.pieces) {
+        const pos = new Float32Array(p.mesh.t.length * 9); let i = 0;
+        for (const tri of p.mesh.t) for (const vi of tri) { const v = p.mesh.v[vi]; pos[i++] = v[0] - cx; pos[i++] = v[1] - cy + ty; pos[i++] = v[2]; }
+        const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.computeVertexNormals();
+        group.add(new THREE.Mesh(g, mat(p.color)));
+      }
+    });
+    const dims = out.map(t => `<b>${escapeHtml(t.name)}</b> ${t.result.size.map(v => v.toFixed(1)).join(' × ')} mm`).join('<br>');
+    $('dims').innerHTML = dims || 'Type a name to start';
+    $('warn').innerHTML = [...warns].join('<br>');
+    $('status').style.display = 'none';
+    fit(false);
+  } catch (e) { $('status').style.display = ''; $('status').textContent = 'Could not build: ' + e.message; }
+  busy = false; if (again) { again = false; rebuild(); }
+}
+function escapeHtml(s) { return s.replace(/[<>&]/g, c => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;' }[c])); }
+
+// ---------- export ----------
+let dl = null;
+try { window.claude?.use?.('downloads').then(d => { dl = d; }).catch(() => {}); } catch (e) {}
+function flash(t) { $('export').textContent = t; setTimeout(() => $('export').textContent = 'Export 3MF', 2800); }
+$('export').onclick = async () => {
+  if (!built.length) return;
+  const data = K.make3MF(built, S.colors, { x: S.bedX, y: S.bedY });
+  const stem = built.map(t => t.name).join('_').replace(/[^A-Za-z0-9 _-]+/g, '').replace(/\s+/g, '_').slice(0, 60) || 'keytag';
+  const vers = store.get('kd_versions') || {}; const v = (vers[stem] || 0) + 1;
+  const name = `${stem}_keytag_v${v}.3mf`;
+  try {
+    if (dl) await dl.save({ filename: name, data: new Blob([data], { type: 'model/3mf' }) });
+    else {
+      const url = URL.createObjectURL(new Blob([data], { type: 'model/3mf' }));
+      const a = document.createElement('a'); a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 4000);
+    }
+    vers[stem] = v; store.set('kd_versions', vers); flash('Saved ' + name);
+  } catch (e) { flash('Save cancelled'); }
+};
+
+syncUI(); resize(); rebuild().then(() => fit(true));
+}
+</script>
+</body>
+</html>
