@@ -30,3 +30,14 @@ Everything runs in the browser; photos are not sent anywhere.
 - `badge/pack.sh` makes a stand-alone copy in `badge/dist`.
 
 Credits: U2-Net (Apache 2.0) background model; ONNX Runtime Web (MIT).
+
+## Taking orders
+
+`order/config.js` holds the shop name and the order inbox address. While `orderUrl` is empty
+the pages are the owner's tools (Save buttons). Once it is set, customers get **Send my design**
+instead. Add `?preview` to a page address to see the customer version, or `?owner` for the tools.
+
+`server/Code.gs` is the order inbox, a Google Apps Script web app. It checks each order, builds
+the 3MF, saves everything in a Drive folder called "Print Orders" and emails the owner.
+It reads the holder shapes from `badge-private.json` in the owner's Drive; that file is never
+in this repo, and the customer page only carries the outline of the badge back.

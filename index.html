@@ -51,16 +51,16 @@
 <div class="app">
 <aside>
   <h1>Keychain Designer</h1>
-  <div class="sub">Name tags for multi-color printing. Exports 3MF with each color on its own head.</div>
+  <div class="sub"><span class="owner">Name tags for multi-color printing. Exports 3MF with each color on its own head.</span><span class="customer">Design your own 3D-printed name keychain. <a class="switch" href="badge/">Make a photo badge instead</a></span></div>
 
   <fieldset><legend>Start from</legend>
     <div class="seg" id="presets"><button data-p="kesha">Kesha style</button><button data-p="plate">Plate tags</button></div>
-    <div class="note">Plate tags: like the 1SLW302 and 1SLWDZL tags. Gray base on head 1, neon green raised letters on head 2, no outline, wide spacing, all caps.</div>
+    <div class="note owner">Plate tags: like the 1SLW302 and 1SLWDZL tags. Gray base on head 1, neon green raised letters on head 2, no outline, wide spacing, all caps.</div>
   </fieldset>
 
   <fieldset><legend>Names</legend>
     <textarea id="names" spellcheck="false">Tilley</textarea>
-    <div class="note">One name per line. Each line becomes its own tag on the plate.</div>
+    <div class="note">One name per line. Each line becomes its own tag.</div>
   </fieldset>
 
   <fieldset><legend>Lettering</legend>
@@ -91,12 +91,12 @@
     <label><span>Ring wall</span><input type="range" id="ringWall" min="1.5" max="5" step="0.25"><output></output></label>
   </fieldset>
 
-  <fieldset><legend>Colors &amp; print heads</legend>
+  <fieldset><legend>Colors<span class="owner"> &amp; print heads</span></legend>
     <div id="colors"></div>
-    <div class="note">Tap a swatch, then a color. The head number goes into the file, so Flash Studio assigns it for you.</div>
+    <div class="note owner">Tap a swatch, then a color. The head number goes into the file, so Flash Studio assigns it for you.</div>
   </fieldset>
 
-  <fieldset><legend>Plate</legend>
+  <fieldset class="owner"><legend>Plate</legend>
     <label><span>Bed center X</span><input type="range" id="bedX" min="50" max="200" step="5"><output></output></label>
     <label><span>Bed center Y</span><input type="range" id="bedY" min="50" max="200" step="5"><output></output></label>
     <button class="btn ghost" id="reset" style="width:100%;margin-top:8px">Reset to defaults</button>
@@ -106,9 +106,11 @@
   <canvas id="view"></canvas>
   <div id="status">Loading font…</div>
   <div class="hud"><div id="dims"></div><div id="warn" class="warn"></div></div>
-  <div class="bar"><button class="btn ghost" id="fit">Fit view</button><button class="btn" id="export">Export 3MF</button></div>
+  <div class="bar"><button class="btn ghost" id="fit">Fit view</button><button class="btn owner" id="export">Export 3MF</button><button class="btn customer" id="send">Send my design</button></div>
 </main>
 </div>
+<script src="order/config.js"></script>
+<script src="order/order.js"></script>
 <script src="lib/opentype.min.js"></script>
 <script src="lib/clipper.js"></script>
 <script src="lib/earcut.min.js"></script>
@@ -403,6 +405,7 @@ function drawColors() {
     const row = document.createElement('div'); row.className = 'color';
     row.innerHTML = `<span>${label}</span><input type="color" value="${S.colors[k].hex}"><select>${[1,2,3,4].map(n => `<option value="${n}" ${S.colors[k].slot == n ? 'selected' : ''}>Head ${n}</option>`).join('')}</select>`;
     const [ , pick, sel] = row.children;
+    if (Order.on) sel.hidden = true;
     pick.addEventListener('input', e => { S.colors[k].hex = e.target.value; recolor(); save(); });
     pick.addEventListener('click', e => { if (window.matchMedia('(pointer:coarse)').matches) { e.preventDefault(); openColor = openColor === k ? null : k; drawColors(); } });
     sel.addEventListener('change', e => { S.colors[k].slot = +e.target.value; save(); });
@@ -504,6 +507,12 @@ $('export').onclick = async () => {
     vers[stem] = v; store.set('kd_versions', vers); flash('Saved ' + name);
   } catch (e) { flash('Save cancelled'); }
 };
+
+$('send').onclick = async () => { clearTimeout(timer); await rebuild(); while (busy) await new Promise(r => setTimeout(r, 60)); if (!built.length) return; fit(true); renderer.render(scene, cam);
+  const shot = document.createElement('canvas'), w = 640; shot.width = w; shot.height = Math.round(w * canvas.height / canvas.width); shot.getContext('2d').drawImage(canvas, 0, 0, shot.width, shot.height); const pic = shot.toDataURL('image/png');
+  Order.open(pic, false, async () => { const order = ['base', 'letters', 'outline'], used = order.filter(k => built.some(t => t.result.pieces.some(p => p.color === k))), r = n => Math.round(n * 1e4) / 1e4, gap = 4; let y = S.bedY + (built.reduce((s, t) => s + t.result.size[1], 0) + gap * (built.length - 1)) / 2;
+    return { kind: 'keychain', words: built.map(t => t.name).join(' '), font: S.font, colors: used.map(k => S.colors[k]), preview: pic,
+      objects: built.map(t => { const b = t.result.bounds, cx = (b.minX + b.maxX) / 2, cy = (b.minY + b.maxY) / 2, h = t.result.size[1], ty = y - h / 2; y -= h + gap; return { name: t.name, x: S.bedX, y: r(ty), parts: t.result.pieces.map(p => ({ name: p.name, color: used.indexOf(p.color), v: p.mesh.v.flatMap(q => [r(q[0] - cx), r(q[1] - cy), r(q[2])]), t: p.mesh.t.flat() })) }; }) }; }); };
 
 syncUI(); resize(); rebuild().then(() => fit(true));
 }

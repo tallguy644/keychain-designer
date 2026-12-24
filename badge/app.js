@@ -31,7 +31,7 @@ function syncUI() {
   document.querySelectorAll('.seg').forEach(sg => sg.querySelectorAll('button').forEach(b => { const on = S[sg.dataset.key] === b.dataset.v; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); }));
   $('photoTools').hidden = $('bgTools').hidden = !photo; $('empty').hidden = !!photo || S.tab !== 'place'; $('upload').textContent = photo ? 'Change photo' : 'Upload a photo';
   $('toolNote').textContent = TOOL[S.tool]; $('undo').disabled = !undo.length; $('sticker').disabled = !photo; $('pickCols').disabled = !photo;
-  $('holderNote').textContent = H ? H.note : ''; $('view').hidden = S.tab !== '3d'; $('flat').hidden = S.tab === '3d';
+  $('holderNote').textContent = H ? H.note.replace('The file includes', Order.on ? 'Comes with' : 'The file includes') : ''; $('view').hidden = S.tab !== '3d'; $('flat').hidden = S.tab === '3d';
   const slots = S.colors.map(c => c.slot); $('warn').textContent = new Set(slots).size < 4 ? 'Two colors are on the same print head.' : '';
   drawColors();
 }
@@ -52,7 +52,7 @@ function drawColors() {
     const [, pick, sel] = row.children; pick.value = c.hex; sel.value = c.slot;
     pick.oninput = e => { c.hex = e.target.value; changed(); };
     pick.onclick = e => { if (coarse) { e.preventDefault(); openColor = openColor === k ? null : k; drawColors(); } };
-    sel.onchange = e => { const o = S.colors.find(q => q !== c && q.slot === +e.target.value); if (o) o.slot = c.slot; c.slot = +e.target.value; save(); syncUI(); }; // swap so heads never clash
+    if (Order.on) sel.hidden = true; sel.onchange = e => { const o = S.colors.find(q => q !== c && q.slot === +e.target.value); if (o) o.slot = c.slot; c.slot = +e.target.value; save(); syncUI(); }; // swap so heads never clash
     box.appendChild(row);
     if (openColor === k) { const sw = document.createElement('div'); sw.className = 'swatches'; SWATCH.forEach(h => { const i = document.createElement('i'); i.style.cssText = `background:${h};width:32px;height:32px`; i.onclick = () => { c.hex = h; openColor = null; drawColors(); changed(); }; sw.appendChild(i); }); box.appendChild(sw); }
   });
@@ -203,14 +203,20 @@ $('export').onclick = async () => { if (!H) return; if (!photo && !texts.length)
 function withDpi(p, dpi) { // PNG that prints at true size
   const T = new Uint32Array(256).map((_, n) => { for (let k = 0; k < 8; k++) n = n & 1 ? 0xEDB88320 ^ (n >>> 1) : n >>> 1; return n; }), q = new Uint8Array(21), v = new DataView(q.buffer), m = Math.round(dpi / 0.0254); v.setUint32(0, 9); q.set([112, 72, 89, 115], 4); v.setUint32(8, m); v.setUint32(12, m); q[16] = 1;
   let c = -1; for (let i = 4; i < 17; i++) c = T[(c ^ q[i]) & 255] ^ (c >>> 8); v.setUint32(17, ~c >>> 0); const o = new Uint8Array(p.length + 21); o.set(p.subarray(0, 33)); o.set(q, 33); o.set(p.subarray(33), 54); return o; }
-$('sticker').onclick = async () => { if (!photo) return; say('Making the sticker…'); try { const dpi = 600, k = dpi / 25.4, c = mk(Math.round(59 * k), Math.round(97.34 * k)), x = c.getContext('2d'); x.imageSmoothingQuality = 'high'; x.translate(c.width / 2, c.height / 2); x.save(); trail(x, zone, k); x.clip('nonzero'); placePhoto(x, k); x.restore();
-    texts.forEach(t => { trail(x, t.paths, k); x.lineJoin = 'round'; x.lineWidth = 1.4 * k; x.strokeStyle = S.colors[0].hex; x.stroke(); x.fillStyle = S.colors[t.color].hex; x.fill('nonzero'); });
-    const n = nextName('_Sticker', 'png'); await saveFile(n.name, withDpi(await png(c), dpi), 'image/png'); n.done(); say('Saved ' + n.name + '. Print at actual size.', 4500); } catch (e) { say('The sticker was not saved.', 3500); } };
+function stickerCanvas(dpi) { const k = dpi / 25.4, c = mk(Math.round(59 * k), Math.round(97.34 * k)), x = c.getContext('2d'); x.imageSmoothingQuality = 'high'; x.translate(c.width / 2, c.height / 2); x.save(); trail(x, zone, k); x.clip('nonzero'); placePhoto(x, k); x.restore();
+  texts.forEach(t => { trail(x, t.paths, k); x.lineJoin = 'round'; x.lineWidth = 1.4 * k; x.strokeStyle = S.colors[0].hex; x.stroke(); x.fillStyle = S.colors[t.color].hex; x.fill('nonzero'); }); return c; }
+$('sticker').onclick = async () => { if (!photo) return; say('Making the sticker…'); try { const n = nextName('_Sticker', 'png'); await saveFile(n.name, withDpi(await png(stickerCanvas(600)), 600), 'image/png'); n.done(); say('Saved ' + n.name + '. Print at actual size.', 4500); } catch (e) { say('The sticker was not saved.', 3500); } };
+function picture() { const c = mk(330, 520), x = c.getContext('2d'); x.fillStyle = '#ebebeb'; x.fillRect(0, 0, 330, 520); x.translate(165, 260); scene2D(x, 5.1, 'print'); return c.toDataURL('image/png'); }
+$('send').onclick = async () => { if (!H) return; if (!photo && !texts.length) return say('Add a photo or a name first.', 2500); say('Getting your design ready…'); await new Promise(r => setTimeout(r, 40));
+  try { layout(); if (dirty) compute(); } catch (e) { console.error(e); return say('That design could not be prepared. Try a higher Simplify setting.', 5000); } say(''); const pic = picture();
+  Order.open(pic, !!photo, async () => { const r = n => Math.round(n * 1e4) / 1e4, flatJpg = c => { const q = mk(c.width, c.height), x = q.getContext('2d'); x.drawImage(c, 0, 0); return q.toDataURL('image/jpeg', 0.88); };
+    return { kind: 'badge', holder: S.holder, words: [S.t1, S.t2].map(t => t.trim()).filter(Boolean).join(' '), font: S.font, colors: S.colors, preview: pic, sticker: photo && stickerCanvas(300).toDataURL('image/png'), photo: photo && flatJpg(orig),
+      objects: [{ name: 'Badge', x: 128, y: 128, parts: solid.map(p => ({ name: p.name, color: p.color, v: p.mesh.v.flat().map(r), t: p.mesh.t.flat() })) }] }; }); };
 
 // ---------- start ----------
 paint = function () { if (!H) return; layout(); if (!fonts[S.font]) getFont(); if (S.tab !== 'place' && dirty) { clearTimeout(tm); say('Working out the colors…'); tm = setTimeout(() => { try { compute(); say(''); } catch (e) { console.error(e); dirty = false; say('Could not work out the colors: ' + e.message, 5000); } paint0(); }, 160); if (S.tab === 'print') return; } paint0(); };
 const waiting = {}; async function getFont() { const n = S.font; if (waiting[n]) return; waiting[n] = 1; try { const r = await fetch(FS + FONTS[n]); if (!r.ok) throw 0; fonts[n] = opentype.parse(await r.arrayBuffer()); dirty = true; draw(); } catch (e) { waiting[n] = 0; say('That font did not load.', 3000); } }
-(async () => { syncUI(); try { const r = await fetch('holders.json'); holders = await r.json(); } catch (e) { return say('The badge shapes did not load. Reload the page.'); }
+(async () => { syncUI(); try { let r = Order.on ? null : await fetch('holders.json').catch(() => null); if (!r || !r.ok) { r = await fetch('holders-public.json'); if (!Order.on) { $('export').disabled = true; say('Saving a 3MF needs the private holder file.', 5000); } } holders = await r.json(); } catch (e) { return say('The badge shapes did not load. Reload the page.'); }
   H = holders[S.holder] || holders.slider;
   try { const a = localStorage.getItem('bd_photo'), b = localStorage.getItem('bd_orig'); if (a && b) { const load = async u => { const i = new Image(); i.src = u; await i.decode(); const c = mk(i.naturalWidth, i.naturalHeight); c.getContext('2d').drawImage(i, 0, 0); return c; }; photo = await load(a); orig = await load(b); } } catch (e) {}
   outlines(); new ResizeObserver(resize).observe(M); syncUI(); resize(); })();

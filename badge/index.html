@@ -71,7 +71,7 @@
 <div class="app">
 <aside>
   <h1>Badge Designer</h1>
-  <div class="sub">Put your photo on the back of a 3D-printed badge holder.</div>
+  <div class="sub">Put your photo on the back of a 3D-printed badge holder. <a class="switch customer" href="../">Make a keychain instead</a></div>
 
   <fieldset><legend>Badge</legend>
     <div class="seg" data-key="holder"><button data-v="slider">Slider holder</button><button data-v="yubikey">YubiKey badge</button></div>
@@ -111,7 +111,7 @@
   <fieldset><legend>Print colors</legend>
     <div id="colors"></div>
     <button class="btn ghost wide" id="pickCols">Pick colors from the photo</button>
-    <div class="note">The photo prints in these four colors, so set them to the filament you have loaded.</div>
+    <div class="note owner">The photo prints in these four colors, so set them to the filament you have loaded.</div><div class="note customer">Your photo prints in these four colors. Open Print colors above to see how it will look.</div>
   </fieldset>
 
   <details><summary>Fine-tune the printed photo</summary>
@@ -127,9 +127,11 @@
   <div id="empty"><button class="btn" id="upload2">Upload a photo</button><p>or drop one here</p></div>
   <div id="status" hidden></div>
   <div class="hud"><div id="warn" class="warn"></div></div>
-  <div class="bar"><button class="btn ghost" id="sticker">Save photo sticker</button><button class="btn" id="export">Save 3MF</button></div>
+  <div class="bar"><button class="btn ghost owner" id="sticker">Save photo sticker</button><button class="btn owner" id="export">Save 3MF</button><button class="btn customer" id="send">Send my design</button></div>
 </main>
 </div>
+<script src="../order/config.js"></script>
+<script src="../order/order.js"></script>
 <script src="../lib/opentype.min.js"></script>
 <script src="../lib/clipper.js"></script>
 <script src="../lib/earcut.min.js"></script>

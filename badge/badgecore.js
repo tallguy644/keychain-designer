@@ -159,10 +159,10 @@
     const add = (color, name, mesh) => { if (mesh.t.length) out.push({ color, name, mesh }); };
     const arr = m => ({ v: Array.from({ length: m.v.length / 3 }, (_, i) => m.v.slice(i * 3, i * 3 + 3)), t: Array.from({ length: m.t.length / 3 }, (_, i) => m.t.slice(i * 3, i * 3 + 3)) });
     holder.layers.forEach((l, i) => add(base, 'Back layer ' + (i + 1), K.extrude(K.diff(K.toC(l.paths), allF), l.z0, l.z1)));
-    add(base, 'Holder', arr(holder.top));
+    if (holder.top) add(base, 'Holder', arr(holder.top)); // left out of the customer page
     const z1 = holder.layers[holder.layers.length - 1].z1;
     reg.forEach((r, c) => { if (r.length) add(c, 'Picture color ' + (c + 1), K.extrude(flip(r), 0, z1)); });
-    holder.parts.forEach(p => { add(base, p.name, arr(p)); out[out.length - 1].extra = true; });
+    (holder.parts || []).forEach(p => { add(base, p.name, arr(p)); out[out.length - 1].extra = true; });
     return out;
   }
 
