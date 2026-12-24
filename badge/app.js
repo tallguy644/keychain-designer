@@ -110,7 +110,7 @@ function erase(seeds, tol, step) { // flood outward from the seeds through simil
 let net = null; function getNet() { return net || (net = (async () => {
   await new Promise((ok, no) => { const e = document.createElement('script'); e.src = 'cutout/ort.wasm.min.js'; e.onload = ok; e.onerror = () => no(new Error('remover did not load')); document.head.appendChild(e); });
   const base = new URL('cutout/', document.baseURI).href; ort.env.wasm.numThreads = 1; ort.env.wasm.wasmPaths = { mjs: base + 'ort-wasm-simd-threaded.mjs', wasm: base + 'ort-wasm-simd-threaded.wasm' };
-  const r = await fetch('cutout/u2netp.bin'); if (!r.ok) throw new Error('model did not load'); return ort.InferenceSession.create(new Uint8Array(await r.arrayBuffer()), { executionProviders: ['wasm'] }); })().catch(e => { net = null; throw e; })); }
+  const r = await fetch('cutout/u2netp.json'); if (!r.ok) throw new Error('model did not load'); return ort.InferenceSession.create(Uint8Array.from(atob((await r.json()).onnx), c => c.charCodeAt(0)), { executionProviders: ['wasm'] }); })().catch(e => { net = null; throw e; })); }
 $('autoBg').onclick = async () => { if (!photo) return; const b = $('autoBg'), src = orig; b.disabled = true; say(net ? 'Finding the subject…' : 'Loading the background remover. The first time takes a moment…');
   try { const N = 320, q = await getNet(); say('Finding the subject…'); await new Promise(r => setTimeout(r, 40));
     const c = mk(N, N), x = c.getContext('2d', { willReadFrequently: true }); x.imageSmoothingQuality = 'high'; x.drawImage(src, 0, 0, N, N); const d = x.getImageData(0, 0, N, N).data, t = new Float32Array(3 * N * N); let mx = 1; for (let i = 0; i < N * N; i++) mx = Math.max(mx, d[i * 4], d[i * 4 + 1], d[i * 4 + 2]);
