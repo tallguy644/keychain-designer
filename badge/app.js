@@ -180,7 +180,8 @@ $('pickCols').onclick = () => { // k-means on the placed photo, holder color sta
   cs.sort((p, q) => q[0] - p[0]); cs.forEach((c, i) => { S.colors[i + 1].hex = '#' + c.slice(3).map(v => Math.max(0, Math.min(255, Math.round(v))).toString(16).padStart(2, '0')).join(''); }); S.tab = 'print'; syncUI(); changed(); };
 
 // ---------- 3D ----------
-const renderer = new THREE.WebGLRenderer({ canvas: $('view'), antialias: true }); renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+let renderer; try { renderer = new THREE.WebGLRenderer({ canvas: $('view'), antialias: true }); } catch (e) { renderer = { setPixelRatio() {}, setSize() {}, render() {} }; document.querySelector('[data-v="3d"]').hidden = true; } // everything but the 3D tab works without WebGL
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
 const scene = new THREE.Scene(); scene.background = new THREE.Color('#23272c'); const cam = new THREE.PerspectiveCamera(32, 1, 1, 2000), ctl = new THREE.OrbitControls(cam, $('view')); ctl.enableDamping = true;
 scene.add(new THREE.HemisphereLight(0xffffff, 0x404048, 0.8)); const sun = new THREE.DirectionalLight(0xffffff, 0.5); sun.position.set(-50, 60, 140); scene.add(sun); const sun2 = new THREE.DirectionalLight(0xffffff, 0.35); sun2.position.set(40, -40, -120); scene.add(sun2);
 const group = new THREE.Group(); group.rotation.y = Math.PI; scene.add(group); // back faces you
