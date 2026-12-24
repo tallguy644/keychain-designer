@@ -1,5 +1,2 @@
 node_modules/
 *.3mf
-badge/dist/
-badge/holders.json
-server/badge-private.json
