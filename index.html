@@ -337,7 +337,9 @@
     return fflate.zipSync(z, { level: 6 });
   }
 
-  const api = { buildTag, make3MF, DEFAULTS, glyphContours };
+  const inter = (a, b) => bool(ClipperLib.ClipType.ctIntersection, a, b, 'nz');
+  // geometry helpers are shared with the Badge Designer (badge/)
+  const api = { buildTag, make3MF, DEFAULTS, glyphContours, union, diff, inter, offset, extrude, bounds, area, toC, circle };
   if (NODE) module.exports = api; else root.KeyCore = api;
 })(typeof window !== 'undefined' ? window : globalThis);
 </script>

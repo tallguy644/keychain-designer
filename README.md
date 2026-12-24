@@ -16,3 +16,17 @@ fflate (MIT); earcut (ISC); Clipper (Boost).
 - `src/fonts.json` lists the fonts in the menu.
 - Run `./build.sh` to rebuild `index.html` after editing.
 - `src/test.js` builds test tags in Node (`npm i opentype.js clipper-lib earcut fflate` plus the Fontsource font packages).
+
+## Badge Designer (`badge/`)
+
+Upload a photo, place it on the back of a badge holder, erase the background, add a
+name, and save a four-color 3MF project (Creator 5, PETG) or a real-photo sticker.
+Everything runs in the browser; photos are not sent anywhere.
+
+- `badge/badgecore.js` turns the photo into four print colors, then flat inlays, then the 3MF.
+- `badge/app.js` / `badge/index.html` are the page. It shares `lib/`, `fonts/` and `src/keycore.js`.
+- `badge/holders.json` holds the badge holder shapes and print settings. It is not in this
+  repo because the repo is public, and the page needs it to run.
+- `badge/pack.sh` makes a stand-alone copy in `badge/dist`.
+
+Credits: U2-Net (Apache 2.0) background model; ONNX Runtime Web (MIT).
