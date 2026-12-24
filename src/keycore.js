@@ -221,7 +221,6 @@
     return fflate.zipSync(z, { level: 6 });
   }
 
-  const inter = (a, b) => bool(ClipperLib.ClipType.ctIntersection, a, b, 'nz');
-  const api = { buildTag, make3MF, DEFAULTS, glyphContours, union, diff, inter, offset, extrude, bounds, area, toC, circle };
+  const api = { buildTag, make3MF, DEFAULTS, glyphContours };
   if (NODE) module.exports = api; else root.KeyCore = api;
 })(typeof window !== 'undefined' ? window : globalThis);
