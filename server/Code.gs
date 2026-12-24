@@ -1,7 +1,8 @@
-/* Order inbox for the Keychain and Badge Designers. Runs in the shop owner's Google account.
-   Each order becomes a folder in Drive ("Print Orders") with a ready-to-open 3MF, and an email with the file attached.
+/* Order inbox for the Badge Designer and the Keychain Designer. Runs in the shop owner's Google account.
+   The two products stay apart: each has its own Drive folder and its own order numbers (B-1001, K-1001).
+   Each order becomes a folder with a ready-to-open 3MF, and an email with the file attached.
    The 3MF is written here from checked numbers; no file made by a customer is ever passed along as a 3MF. */
-var ROOT = 'Print Orders', PRIVATE_FILE = 'badge-private.json', MAX_PER_DAY = 40;
+var SHOPS = { badge: { folder: 'Badge Orders', letter: 'B' }, keychain: { folder: 'Keychain Orders', letter: 'K' } }, PRIVATE_FILE = 'badge-private.json', MAX_PER_DAY = 40;
 
 function doGet() { return ContentService.createTextOutput('Order inbox is running.'); }
 
@@ -10,7 +11,7 @@ function doPost(e) {
     var raw = e && e.postData && e.postData.contents || '';
     if (raw.length > 30e6) throw new Error('That design is too large to send.');
     var o = check(JSON.parse(raw));
-    if (o.bot) return reply({ ok: true, id: 'T-0000' });
+    if (o.bot) return reply({ ok: true, id: '0000' });
     return reply({ ok: true, id: take(o) });
   } catch (err) {
     console.error(err && err.stack || err);
@@ -84,17 +85,17 @@ function addHolder(o, priv) { // the private half of the badge
 }
 
 // ---------- saving and telling the owner ----------
-function rootFolder() { var p = PropertiesService.getScriptProperties(), id = p.getProperty('folder'); if (id) { try { var f = DriveApp.getFolderById(id); if (!f.isTrashed()) return f; } catch (e) {} } var n = DriveApp.createFolder(ROOT); p.setProperty('folder', n.getId()); return n; }
+function rootFolder(kind) { var p = PropertiesService.getScriptProperties(), id = p.getProperty('folder_' + kind); if (id) { try { var f = DriveApp.getFolderById(id); if (!f.isTrashed()) return f; } catch (e) {} } var n = DriveApp.createFolder(SHOPS[kind].folder); p.setProperty('folder_' + kind, n.getId()); return n; }
 function privateShapes() { var it = DriveApp.searchFiles("title = '" + PRIVATE_FILE + "' and trashed = false and 'me' in owners"); if (!it.hasNext()) throw new Error(PRIVATE_FILE + ' is missing from Drive'); return JSON.parse(it.next().getBlob().getDataAsString()); }
 function take(o) {
   var props = PropertiesService.getScriptProperties(), cache = CacheService.getScriptCache(), lock = LockService.getScriptLock(), id;
   lock.waitLock(25000);
   try {
     var had = cache.get(o.key); if (had === 'busy') throw bad('Your design is still being saved. Give it a minute.'); if (had) return had;
-    var day = 'n' + Utilities.formatDate(new Date(), 'America/Denver', 'yyyyMMdd'), last = JSON.parse(props.getProperty('count') || '{}'), n = last.day === day ? last.n : 0;
+    var day = 'n' + Utilities.formatDate(new Date(), 'America/Denver', 'yyyyMMdd'), last = JSON.parse(props.getProperty('count_' + o.kind) || '{}'), n = last.day === day ? last.n : 0;
     if (n >= MAX_PER_DAY) throw bad('We are full for today. Please try again tomorrow.');
-    props.setProperty('count', JSON.stringify({ day: day, n: n + 1 }));
-    var k = Number(props.getProperty('last') || 1000) + 1; props.setProperty('last', String(k)); id = 'T-' + k; cache.put(o.key, 'busy', 360);
+    props.setProperty('count_' + o.kind, JSON.stringify({ day: day, n: n + 1 }));
+    var k = Number(props.getProperty('last_' + o.kind) || 1000) + 1; props.setProperty('last_' + o.kind, String(k)); id = SHOPS[o.kind].letter + '-' + k; cache.put(o.key, 'busy', 360);
   } finally { lock.releaseLock(); }
   try {
     var settings = o.kind === 'badge' ? addHolder(o, privateShapes()) : null;
@@ -104,16 +105,16 @@ function take(o) {
     var zip = Utilities.zip(Object.keys(f).map(function (p) { return Utilities.newBlob(f[p], 'application/octet-stream', p); }), stem + '.3mf').setContentType('model/3mf').setName(stem + '.3mf');
     var pic = function (i, n) { return i && Utilities.newBlob(Utilities.base64Decode(i.b64), 'image/' + i.type, stem + '_' + n + (i.type === 'png' ? '.png' : '.jpg')); };
     var preview = pic(o.preview, 'preview'), sticker = pic(o.sticker, 'sticker'), photo = pic(o.photo, 'photo');
-    var dir = rootFolder().createFolder(id + ' ' + o.name); [zip, preview, sticker, photo].forEach(function (b) { if (b) dir.createFile(b); });
+    var dir = rootFolder(o.kind).createFolder(id + ' ' + o.name); [zip, preview, sticker, photo].forEach(function (b) { if (b) dir.createFile(b); });
     var info = { id: id, status: 'new', received: new Date().toISOString(), product: what, words: o.words, font: o.font, quantity: o.qty, colors: o.colors, customer: { name: o.name, email: o.email, etsy: o.ref, note: o.note }, file: stem + '.3mf' };
     dir.createFile(id + '_order.json', JSON.stringify(info, null, 1), 'application/json');
     cache.put(o.key, id, 21600);
-    var body = ['New order ' + id, '', 'Product: ' + what.replace(/_/g, ' '), 'Quantity: ' + o.qty, 'Words: ' + (o.words || '(none)'), 'Colors: ' + o.colors.map(function (c) { return 'head ' + c.slot + ' ' + c.hex; }).join(', '), '', 'Customer: ' + o.name, 'Email: ' + o.email, 'Etsy order: ' + (o.ref || '(none)'), 'Note: ' + (o.note || '(none)'), '', 'Files: ' + dir.getUrl()].join('\n');
-    try { MailApp.sendEmail({ to: Session.getEffectiveUser().getEmail(), replyTo: o.email, subject: 'New order ' + id + ': ' + what.replace(/_/g, ' '), body: body, attachments: [zip, preview].filter(function (b) { return b && b.getBytes().length < 1e7; }) }); } catch (err) { console.error('Order saved, email failed: ' + err); }
+    var body = ['New ' + o.kind + ' order ' + id, '', 'Product: ' + what.replace(/_/g, ' '), 'Quantity: ' + o.qty, 'Words: ' + (o.words || '(none)'), 'Colors: ' + o.colors.map(function (c) { return 'head ' + c.slot + ' ' + c.hex; }).join(', '), '', 'Customer: ' + o.name, 'Email: ' + o.email, 'Etsy order: ' + (o.ref || '(none)'), 'Note: ' + (o.note || '(none)'), '', 'Files: ' + dir.getUrl()].join('\n');
+    try { MailApp.sendEmail({ to: Session.getEffectiveUser().getEmail(), replyTo: o.email, subject: 'New ' + o.kind + ' order ' + id + ': ' + what.replace(/_/g, ' '), body: body, attachments: [zip, preview].filter(function (b) { return b && b.getBytes().length < 1e7; }) }); } catch (err) { console.error('Order saved, email failed: ' + err); }
     return id;
   } catch (err) { cache.remove(o.key); throw err; }
 }
 
-/* Run this once from the editor. It asks for permission, makes the folder and emails you. */
-function setup() { var p = privateShapes(); if (!p.slider || !p.yubikey) throw new Error('The badge file is not right'); MailApp.sendEmail(Session.getEffectiveUser().getEmail(), 'Order inbox is ready', 'Orders will be saved here: ' + rootFolder().getUrl()); }
+/* Run this once from the editor. It asks for permission, makes the two folders and emails you. */
+function setup() { var p = privateShapes(); if (!p.slider || !p.yubikey) throw new Error('The badge file is not right'); MailApp.sendEmail(Session.getEffectiveUser().getEmail(), 'Order inbox is ready', 'Badge orders: ' + rootFolder('badge').getUrl() + '\nKeychain orders: ' + rootFolder('keychain').getUrl()); }
 if (typeof module !== 'undefined') module.exports = { check: check, files3mf: files3mf, addHolder: addHolder };

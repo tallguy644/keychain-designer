@@ -9,7 +9,7 @@ window.Order = (() => {
   #order label{display:block;margin:0 0 12px;color:#c5c9ce;font-size:14px} #order input:not([type=checkbox]),#order textarea{display:block;width:100%;margin-top:4px;background:#121417;color:#fff;border:1px solid #454b52;border-radius:8px;padding:10px;font:16px system-ui,sans-serif;height:auto}
   #order textarea{min-height:70px} #order .ck{display:flex;gap:10px;align-items:flex-start;justify-content:flex-start} #order .ck input{width:20px;height:20px;flex:none;accent-color:#ff8a3d}
   #order .two{display:grid;grid-template-columns:2fr 1fr;gap:10px} #order .hp{position:absolute;left:-9999px} #order .row{display:flex;gap:8px;margin-top:6px} #order .row button{flex:1}
-  #order [hidden]{display:none!important} #order .msg{min-height:22px;color:#ffb454;font-size:14px;margin:0} #order p.fine{font-size:13px;color:#9aa0a6;margin:0 0 8px} .switch{color:#ff8a3d}`;
+  #order [hidden]{display:none!important} #order .msg{min-height:22px;color:#ffb454;font-size:14px;margin:0} #order p.fine{font-size:13px;color:#9aa0a6;margin:0 0 8px}`;
   const html = `<form method="dialog"><h2>Send your design</h2><img alt="Your design" id="oPic">
     <label>Your name<input id="oName" autocomplete="name" maxlength="60" required></label>
     <label>Email<input id="oMail" type="email" autocomplete="email" maxlength="120" required></label>
